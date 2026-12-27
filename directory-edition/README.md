@@ -1,6 +1,6 @@
 # Humanizer PRO (directory edition)
 
-Humanizer PRO connects Claude to your existing Humanizer PRO account. Supply a passage, choose general, academic or marketing revision, and receive the revised text with word usage and a reminder to check facts and meaning. The plugin also helps you plan revisions, keep approved writing preferences, check a revision for changed details, record optional feedback, see private writing reports and plan reminders. Writing-style analysis and allowance checks run only when you ask.
+Humanizer PRO connects Claude to your existing Humanizer PRO account. Supply a passage, choose general, academic or marketing revision, and receive the revised text with word usage and a reminder to check facts and meaning. You can also compare two drafts with a scan of each, see changed figures and missing phrases, and check whether your word balance covers a list of drafts before you rewrite anything. The plugin also helps you plan revisions, keep approved writing preferences, record optional feedback, see private writing reports and plan reminders. Writing-style analysis and allowance checks run only when you ask.
 
 ## Directory edition
 
@@ -8,7 +8,7 @@ This folder is the **text-only build for the Claude plugin directory**. It conta
 
 **What works the same**
 
-- Rewrite (`stealth`, `academic`, `seo`, with optional style in stealth), analysis and allowance check against your Humanizer PRO account.
+- Rewrite (`stealth`, `academic`, `seo`), analysis and allowance check against your Humanizer PRO account.
 - Disclosure before each call, one passage at a time, the 12,000-character limit, no silent splitting, no automatic retries and no purchases.
 - Verbatim results presented as **Revised text**, **Check before using**, **Usage**; the detection-uncertainty notice on every analysis.
 - The private writing store at `~/.humanizer-pro-writing/writing.json`, in the same format as the full edition, so both editions can share it. Profiles, briefs, receipts, feedback, history and reports keep the same fields, caps and definitions.
@@ -16,7 +16,7 @@ This folder is the **text-only build for the Claude plugin directory**. It conta
 
 **What is less exact**
 
-- **Guards are instructions, not code.** The full edition's client refuses oversized text, missing consent, invalid modes, style outside stealth and malformed results before anything is sent. Here Claude follows those rules; the service still validates its inputs, but nothing on your computer enforces them.
+- **Guards are instructions, not code.** The full edition's client refuses oversized text, missing consent, invalid modes and malformed results before anything is sent. Here Claude follows those rules; the service still validates its inputs, but nothing on your computer enforces them.
 - **Review is a careful read, not a deterministic diff.** Claude compares numbers, dates, links, quotations, negations and protected terms by reading both passages. It is usually close but can miss a changed digit in a long passage, and results can vary between runs.
 - **The writing store has weaker integrity protection.** There is no exclusive lock (Claude only respects an existing lock), no guaranteed atomic write, and validation and the 500-receipt cap depend on Claude editing the JSON correctly. Private permissions (folder 700, file 600) depend on Claude running `chmod`. A bad edit could still corrupt saved preferences; Claude is told never to overwrite a file it could not validate.
 - **HTML pages are written on request**, not rendered by a built-in template, so layout varies. Escaping follows written rules rather than tested code.
@@ -47,6 +47,8 @@ Claude explains the processing and word usage before sending your passage. You c
 ## Examples
 
 - "Use Humanizer PRO in academic mode to revise this passage: ..."
+- "Scan both drafts with Humanizer PRO and flag any changed numbers or missing phrases."
+- "Check my Humanizer PRO balance for three drafts of 800, 500 and 300 words in order."
 - "Use Humanizer PRO to analyze writing-style signals in this passage: ..."
 - "Check my remaining Humanizer PRO words."
 - "Remember this project's approved tone: clear and conversational. Show me what you will save first."
@@ -58,7 +60,7 @@ Translation, original content generation, summarization, detector evasion, purch
 
 ## What is sent where
 
-Only the passage you select for an operation is sent, to `https://texthumanizer.pro`. Rewriting forwards it to **Rephrasy**, consumes existing account words and saves input and output in private service history. Analysis forwards it to **ZeroGPT** without deducting words or saving history. Never supply credentials, payment-card data, government identifiers, protected health information or other sensitive personal data.
+Only the passage you select for an operation is sent, to `https://texthumanizer.pro`. Rewriting forwards it to **Rephrasy**, consumes existing account words for each pass (one by default) and saves input and output in private service history. Analysis forwards it to **ZeroGPT** without deducting words or saving history; scans count toward your account's scan limit. A word budget check sends word counts only, never draft text. Never supply credentials, payment-card data, government identifiers, protected health information or other sensitive personal data.
 
 Local preferences and receipts are saved only with your approval in `~/.humanizer-pro-writing/writing.json` (private plaintext, at most 50 profiles and the newest 500 text-free receipts). No passages, voice samples, free-text notes or tokens are saved there.
 
