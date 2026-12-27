@@ -12,7 +12,7 @@ Use a concise disclosure appropriate to the operation. Keep an already establish
 
 An explicit processing request authorizes the specified operation after its effects are disclosed; if it is merely a question or intent is unclear, clarify first. Then pass only the supplied passage through standard input and use `--consent`. Never place the passage or a secret in command-line arguments. Prefer the host's stdin interface. If using a shell heredoc, use a quoted, unique delimiter that does not appear on a line in the passage, so shell expansion cannot execute source text. Do not read the passage from files or automatically process additional text.
 
-- **Rewrite:** run `rewrite --consent --mode stealth`, `academic`, or `seo`. Default stealth means general revision, not detector evasion. The optional `--style creative|journalistic|professional` is supported only for stealth. Do not add a style the user did not request.
+- **Rewrite:** run `rewrite --consent --mode stealth`, `academic`, or `seo`. A long rewrite can take up to three minutes: allow the command at least 300 seconds, because stopping it early can lose a charged result. Default stealth means general revision, not detector evasion. The service no longer uses `--style`: it is accepted with stealth but has no effect. Do not add it, and if the user asks for a style, say so before running a charged rewrite.
 - **Analysis:** run `analyze --consent` only when explicitly requested. Never automatically analyze a rewrite.
 - **Allowance:** run `balance` only when requested or when the user authorizes checking it as part of their workflow.
 
@@ -20,7 +20,7 @@ Text is limited to 12,000 characters per command. Explain oversized input and le
 
 ## Present the service result
 
-On rewrite success, return `humanizedText` verbatim, the processed `wordCount`, `wordsRemaining` when returned, and the service's `reviewNotice`. Identify possible factual or meaning changes separately. Never silently edit the rewrite, substitute the assistant's own text, or promise equivalent meaning, accuracy, ranking improvements, or detector outcomes.
+On rewrite success, return `humanizedText` verbatim, the processed `wordCount`, `wordsRemaining` when returned, and the returned `reviewNotice`. If `usageNotice` is present, show it with the rewrite: the text is complete, only the usage details are not. Identify possible factual or meaning changes separately. Never silently edit the rewrite, substitute the assistant's own text, or promise equivalent meaning, accuracy, ranking improvements, or detector outcomes.
 
 For an approved revision workflow, use local `review` with the directly supplied original and service result, plus approved protected terms. It makes no service call and saves no passage. Exact numeric/date/link/quotation/negation/term checks are partial; do not claim they detect every name or meaning change. Label separate semantic observations as your suggestions with quoted evidence. A requested assistant-edited alternative must remain separate from the verbatim service result.
 

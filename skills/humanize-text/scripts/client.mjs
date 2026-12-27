@@ -8,12 +8,19 @@ import { WRITING_COMMANDS, runWriting, parseWritingArgs } from './writing.mjs';
 import { readReviewFile } from './local-input.mjs';
 
 export const ORIGIN = 'https://texthumanizer.pro';
-export const VERSION = '0.3.2';
+export const VERSION = '0.3.3';
 export const REDIRECT = 'http://127.0.0.1:6274/callback';
 const SCOPES = ['humanize', 'scan', 'balance'];
 const MODES = ['stealth', 'academic', 'seo'];
 const STYLES = ['creative', 'journalistic', 'professional'];
 const MAX_RESPONSE = 2_000_000;
+const REVIEW_NOTICE = 'Check facts, names, numbers and meaning before using this text.';
+const USAGE_NOTICE = 'The rewrite completed, but some usage details were missing or unreadable. Check your balance before running another rewrite.';
+const UNCERTAINTY_NOTICE = 'Automated detection is uncertain and can be wrong. This estimate does not prove who wrote the text.';
+const UNKNOWN_OUTCOME = 'No automatic retry. If this was a rewrite, its outcome may be unknown; check account history and balance before retrying.';
+const REQUEST_TIMEOUT_MS = 60_000;
+// The service may work on a long rewrite for up to 180 seconds. Stopping sooner would lose a charged result.
+const REWRITE_TIMEOUT_MS = 190_000;
 
 export function parseArgs(args) {
   const first = args.shift() || 'help';
@@ -144,11 +151,11 @@ async function boundedBody(response) {
   } finally { await reader.cancel().catch(() => {}); }
 }
 
-async function request(path, options = {}, fetchImpl = fetch) {
+async function request(path, options = {}, fetchImpl = fetch, timeoutMs = REQUEST_TIMEOUT_MS) {
   if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Invalid service endpoint.');
   let response;
   try {
-    response = await fetchImpl(`${ORIGIN}${path}`, { ...options, redirect: 'error', signal: AbortSignal.timeout(60000) });
+    response = await fetchImpl(`${ORIGIN}${path}`, { ...options, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) {
       await response.body?.cancel();
       throw new Error(`Service request failed (HTTP ${response.status}). ${response.status === 401 ? 'Reconnect with login.' : 'No automatic retry; check account status before retrying a rewrite.'}`);
@@ -163,7 +170,7 @@ async function request(path, options = {}, fetchImpl = fetch) {
 
 function parseJson(body) {
   try { return JSON.parse(body); }
-  catch { throw new Error('Invalid service response.'); }
+  catch { throw new Error(`Invalid service response. ${UNKNOWN_OUTCOME}`); }
 }
 
 async function tokenRequest(params, fetchImpl = fetch) {
@@ -241,25 +248,40 @@ export function parseRpc(body, id, type) {
     messages = body.replace(/\r\n/g, '\n').split('\n\n').map(event => event.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n')).filter(Boolean).map(parseJson);
   } else messages = [parseJson(body)];
   const message = messages.find(value => value?.jsonrpc === '2.0' && value.id === id);
-  if (!message) throw new Error('No matching service response. No automatic retry.');
+  if (!message) throw new Error(`No matching service response. ${UNKNOWN_OUTCOME}`);
   if (message.error || !Object.hasOwn(message, 'result')) throw new Error('Service operation failed. No automatic retry; check account status before retrying.');
   return message.result;
 }
 
+const count = number => Number.isSafeInteger(number) && number >= 0;
+const text = item => typeof item === 'string' && item.trim().length > 0;
+
+// The words are already charged when a rewrite arrives, so its text is always delivered.
+// Unreadable usage details are left out and reported instead of discarding the result.
+function rewriteResult(value) {
+  const checks = { wordCount: count, mode: item => MODES.includes(item), wordsRemaining: count, passesRun: count };
+  const unreadable = Object.keys(checks).filter(key => value[key] !== undefined && !checks[key](value[key]));
+  const incomplete = unreadable.length > 0 || value.wordCount === undefined || value.mode === undefined;
+  return {
+    ...Object.fromEntries(Object.entries(value).filter(([key]) => !unreadable.includes(key))),
+    reviewNotice: text(value.reviewNotice) ? value.reviewNotice : REVIEW_NOTICE,
+    ...(incomplete ? { usageNotice: USAGE_NOTICE } : {}),
+  };
+}
+
 export function validateResult(name, value) {
-  const count = number => Number.isSafeInteger(number) && number >= 0;
-  const text = item => typeof item === 'string' && item.trim().length > 0;
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid operation result. No automatic retry.');
   let valid = false;
   if (name === 'scan_ai_detection') {
     valid = count(value.aiScore) && value.aiScore <= 100 && count(value.humanScore) && value.humanScore <= 100 && text(value.verdict) && ['DETECTED', 'CAUTION', 'CLEAR'].includes(value.indicator) && count(value.wordCount);
   } else if (name === 'humanize_text') {
-    valid = value.isAuthenticated === true && text(value.humanizedText) && text(value.reviewNotice) && count(value.wordCount) && MODES.includes(value.mode) && (value.wordsRemaining === undefined || count(value.wordsRemaining));
+    valid = text(value.humanizedText);
   } else if (name === 'check_word_balance') {
-    valid = value.isAuthenticated === true && text(value.planType) && ['planLimit', 'subscriptionRemaining', 'purchasedCredits', 'totalAvailable'].every(key => count(value[key]));
+    valid = text(value.planType) && ['subscriptionRemaining', 'purchasedCredits', 'totalAvailable'].every(key => count(value[key]));
   }
   if (!valid) throw new Error('Invalid operation result. No automatic retry.');
-  return name === 'scan_ai_detection' ? { ...value, uncertaintyNotice: 'Automated detection is uncertain and can be wrong. This estimate does not prove who wrote the text.' } : value;
+  if (name === 'humanize_text') return rewriteResult(value);
+  return name === 'scan_ai_detection' ? { ...value, uncertaintyNotice: UNCERTAINTY_NOTICE } : value;
 }
 
 export async function callTool(token, operation, fetchImpl = fetch) {
@@ -269,7 +291,7 @@ export async function callTool(token, operation, fetchImpl = fetch) {
   if (!['2025-03-26', '2025-06-18', '2025-11-25'].includes(handshake.protocolVersion)) throw new Error('Unsupported service protocol. Update the CLI.');
   headers['mcp-protocol-version'] = handshake.protocolVersion;
   await request('/mcp', { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) }, fetchImpl);
-  const response = await request('/mcp', { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: operation }) }, fetchImpl);
+  const response = await request('/mcp', { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: operation }) }, fetchImpl, operation.name === 'humanize_text' ? REWRITE_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
   const result = parseRpc(response.body, 2, response.type);
   if (result?.isError) throw new Error('Humanizer PRO could not complete this operation. Check sign-in, permissions and account allowance. No automatic retry.');
   return validateResult(operation.name, result?.structuredContent);
@@ -296,7 +318,8 @@ Usage: humanizer-pro <command> [options]
   status                               Show local connection status without secrets
   logout                               Remove this machine's saved connection
   balance                              Check existing account allowance
-  rewrite --consent [--mode stealth|academic|seo] [--style creative|journalistic|professional]
+  rewrite --consent [--mode stealth|academic|seo]
+                                       --style is still accepted but no longer has any effect
   analyze --consent                     Analyze writing-style signals on request
   profile show|set|reset|export [--project name] [--consent]
   brief [--project name]                Resolve approved preferences + supplied JSON brief

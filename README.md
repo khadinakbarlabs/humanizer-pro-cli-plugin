@@ -27,10 +27,10 @@ Use this release with a **local macOS or Linux terminal**, Node.js 20.11 or newe
 
 ## Start with the CLI
 
-Download **humanizer-pro-cli-0.3.1.tgz** from the [v0.3.1 release](https://github.com/khadinakbarlabs/humanizer-pro-cli-plugin/releases/tag/v0.3.1). From the folder containing that download:
+Download **humanizer-pro-cli-0.3.3.tgz** from the [v0.3.3 release](https://github.com/khadinakbarlabs/humanizer-pro-cli-plugin/releases/tag/v0.3.3). From the folder containing that download:
 
 ```sh
-npm install --global --ignore-scripts ./humanizer-pro-cli-0.3.1.tgz
+npm install --global --ignore-scripts ./humanizer-pro-cli-0.3.3.tgz
 humanizer-pro --help
 humanizer-pro login
 ```

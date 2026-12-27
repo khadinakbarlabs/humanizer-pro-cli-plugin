@@ -39,9 +39,47 @@ test('validate each operation contract without requiring an absent scan authenti
   assert.throws(() => validateResult('scan_ai_detection', { ...scan, aiScore: 101 }), /Invalid/);
   assert.throws(() => validateResult('scan_ai_detection', { ...scan, wordCount: -1 }), /Invalid/);
   assert.throws(() => validateResult('humanize_text', { isAuthenticated: true }), /Invalid/);
-  assert.throws(() => validateResult('check_word_balance', { isAuthenticated: false, totalAvailable: 10 }), /Invalid/);
-  const balance = { isAuthenticated: true, planLimit: 0, planType: 'FREE', subscriptionRemaining: 0, purchasedCredits: 0, totalAvailable: 0 };
+  assert.throws(() => validateResult('check_word_balance', { totalAvailable: 10 }), /Invalid/);
+  const balance = { planType: 'FREE', subscriptionRemaining: 0, purchasedCredits: 0, totalAvailable: 0 };
   assert.deepEqual(validateResult('check_word_balance', balance), balance);
+  const older = { ...balance, isAuthenticated: true, planLimit: 0 };
+  assert.deepEqual(validateResult('check_word_balance', older), older);
+});
+
+// The structuredContent the service returns today for a completed, charged rewrite.
+const liveRewrite = { humanizedText: 'Our team meets on Friday.', wordCount: 5, readabilityScore: 80, mode: 'stealth', wordsRemaining: 995, passesRun: 1 };
+
+test('a completed rewrite from the current service is returned with a review notice', () => {
+  const result = validateResult('humanize_text', liveRewrite);
+  assert.match(result.reviewNotice, /facts/);
+  assert.deepEqual({ ...result, reviewNotice: undefined }, { ...liveRewrite, reviewNotice: undefined });
+  assert.equal(result.usageNotice, undefined);
+  assert.equal(validateResult('humanize_text', { ...liveRewrite, reviewNotice: 'Service notice.' }).reviewNotice, 'Service notice.');
+});
+
+test('a charged rewrite is never discarded because usage details are missing or malformed', () => {
+  const { humanizedText } = liveRewrite;
+  for (const details of [{}, { wordCount: -1, mode: 'stealth' }, { ...liveRewrite, wordsRemaining: 'many' }]) {
+    const result = validateResult('humanize_text', { ...details, humanizedText });
+    assert.equal(result.humanizedText, humanizedText);
+    assert.match(result.usageNotice, /balance/);
+    assert.notEqual(result.wordCount, -1);
+    assert.notEqual(result.wordsRemaining, 'many');
+  }
+  for (const humanizedText of [undefined, '', '   ', 5]) assert.throws(() => validateResult('humanize_text', { ...liveRewrite, humanizedText }), /Invalid/);
+});
+
+test('one rewrite call delivers the paid text end to end', async () => {
+  let calls = 0;
+  const fakeFetch = async () => {
+    calls++;
+    if (calls === 1) return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18' } }), { headers: { 'content-type': 'application/json' } });
+    if (calls === 2) return new Response(null, { status: 202 });
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 2, result: { content: [], structuredContent: liveRewrite } }), { headers: { 'content-type': 'application/json' } });
+  };
+  const result = await callTool('token', { name: 'humanize_text', arguments: { text: 'A draft.', mode: 'stealth' } }, fakeFetch);
+  assert.equal(result.humanizedText, liveRewrite.humanizedText);
+  assert.equal(calls, 3);
 });
 
 test('rewrite and analysis require explicit processing consent; no implicit operation', () => {
@@ -107,6 +145,23 @@ test('no retries after rejected charged call; no tokens or server body in error'
   };
   await assert.rejects(callTool('private-token', { name: 'humanize_text', arguments: { text: 'A draft.', mode: 'stealth' } }, fakeFetch), e => /500/.test(e.message) && !e.message.includes('private-'));
   assert.equal(calls, 3);
+});
+
+test('a reply that ends without a result advises checking history and balance', () => {
+  assert.throws(() => parseRpc('', 2, 'text/event-stream'), /history and balance/);
+  assert.throws(() => parseRpc('{"jsonrpc"', 2, 'application/json'), /history and balance/);
+});
+
+test('a rewrite waits longer than the 180-second service limit; other calls stay at 60 seconds', async t => {
+  const waits = [];
+  t.mock.method(AbortSignal, 'timeout', ms => { waits.push(ms); return new AbortController().signal; });
+  const respond = id => new Response(JSON.stringify({ jsonrpc: '2.0', id, result: id === 1 ? { protocolVersion: '2025-06-18' } : { isError: true } }), { headers: { 'content-type': 'application/json' } });
+  for (const name of ['humanize_text', 'scan_ai_detection']) {
+    let calls = 0;
+    await assert.rejects(callTool('token', { name, arguments: { text: 'A draft.' } }, async () => [respond(1), new Response(null, { status: 202 }), respond(2)][calls++]), /could not complete/);
+  }
+  assert.ok(waits[2] > 180_000);
+  assert.deepEqual([...waits.slice(0, 2), ...waits.slice(3)], [60_000, 60_000, 60_000, 60_000, 60_000]);
 });
 
 test('reject invalid UTF-8 instead of silently replacing draft characters', async () => {
