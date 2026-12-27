@@ -1,4 +1,4 @@
-# Local writing workspace (directory edition 0.3.2)
+# Local writing workspace (directory edition 0.4.0)
 
 Everything here is local. It makes no connector call and consumes no Humanizer words. You (Claude) carry out each procedure with the Read, Write and Edit tools and a few one-line shell commands. There is no helper program.
 
@@ -28,7 +28,7 @@ An empty store is `{"version":1,"profiles":{},"sessions":[],"pruned":0}`.
 | `purpose`, `audience`, `tone` | non-blank text, at most 160 characters, no control characters or line breaks |
 | `spelling` | `US`, `UK`, `AU` or `keep-original` |
 | `mode` | `stealth`, `academic` or `seo` |
-| `style` | `creative`, `journalistic` or `professional` |
+| `style` | `creative`, `journalistic` or `professional`. Kept so older stores stay valid; it guides your plan and review only and is never sent to the service |
 | `protectedTerms`, `avoidPhrases` | array of at most 20 strings, each non-blank, at most 120 characters, no control characters |
 | `saveSessionReceipts` | `true` or `false` |
 
@@ -98,9 +98,9 @@ Precedence: current request over project profile over global profile. A later la
 | `preferences` | the merged fields |
 | `sources` | for each field, which layer it came from: `global`, `project` or `request` |
 | `overrideNotes` | one line per replaced field with a different value, in the form "tone: request replaces project." |
-| `supportedRewriteOptions` | `{"mode": <merged mode, or stealth>}` plus `style` only if a style is set and mode is `stealth`. If a style is set with another mode, add the override note "style is not supported in <mode> mode; it will guide review only." |
+| `supportedRewriteOptions` | `{"mode": <merged mode, or stealth>}`. If a style is set, add the override note "The service no longer supports writing styles; style will guide review only." |
 | `receiptKey` | a fresh UUID from `uuidgen` (lowercase) |
-| `limitation` | "Only supported mode/style options can reach the current rewriting service. Other approved preferences guide the assistant editing plan and review; personalized voice adherence is not guaranteed." |
+| `limitation` | "Only the supported mode can reach the current rewriting service. Other approved preferences guide the assistant editing plan and review; personalized voice adherence is not guaranteed." |
 | `processingAuthorized` | `false`. A brief never authorizes a rewrite |
 
 ## Review checklist
